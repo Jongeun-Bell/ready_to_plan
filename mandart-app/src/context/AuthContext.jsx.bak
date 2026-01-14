@@ -1,0 +1,98 @@
+// 파일: src/context/AuthContext.jsx
+import React, { createContext, useContext, useMemo, useState } from "react";
+
+const AuthContext = createContext(null);
+
+const LS_USER = "rtp_user";     // 현재 로그인한 유저
+const LS_ACCOUNTS = "rtp_accounts"; // 가입된 계정들
+
+function readAccounts() {
+  try {
+    const raw = localStorage.getItem(LS_ACCOUNTS);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAccounts(accounts) {
+  localStorage.setItem(LS_ACCOUNTS, JSON.stringify(accounts));
+}
+
+function readUser() {
+  try {
+    const raw = localStorage.getItem(LS_USER);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => readUser());
+
+  const isLoggedIn = !!user;
+
+  const signup = ({ name, email, password }) => {
+    const trimmedName = (name || "").trim();
+    const trimmedEmail = (email || "").trim().toLowerCase();
+
+    if (!trimmedName) throw new Error("Enter your name.");
+    if (!trimmedEmail) throw new Error("Enter your email address.");
+    if (!password || password.length < 8) throw new Error("Password must be at least 8 characters.");
+
+    const accounts = readAccounts();
+    const exists = accounts.some((a) => a.email === trimmedEmail);
+    if (exists) throw new Error("An account with this email already exists.");
+
+    const newAccount = { name: trimmedName, email: trimmedEmail, password };
+    accounts.push(newAccount);
+    saveAccounts(accounts);
+
+    // 가입 후 바로 로그인 상태로 만들기
+    const loggedInUser = { name: trimmedName, email: trimmedEmail };
+    localStorage.setItem(LS_USER, JSON.stringify(loggedInUser));
+    setUser(loggedInUser);
+
+    return loggedInUser;
+  };
+
+  const login = ({ email, password }) => {
+    const trimmedEmail = (email || "").trim().toLowerCase();
+    const accounts = readAccounts();
+
+    const found = accounts.find((a) => a.email === trimmedEmail && a.password === password);
+    if (!found) throw new Error("Invalid email or password.");
+
+    const loggedInUser = { name: found.name, email: found.email };
+    localStorage.setItem(LS_USER, JSON.stringify(loggedInUser));
+    setUser(loggedInUser);
+
+    return loggedInUser;
+  };
+
+  const logout = () => {
+    localStorage.removeItem(LS_USER);
+    setUser(null);
+  };
+
+  const value = useMemo(
+    () => ({
+      user,
+      isLoggedIn,
+      signup,
+      login,
+      logout,
+    }),
+    [user, isLoggedIn]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+  return ctx;
+}

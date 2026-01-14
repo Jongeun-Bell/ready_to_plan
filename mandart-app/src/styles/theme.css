@@ -1,0 +1,805 @@
+/* 파일: src/styles/theme.css */
+
+/* =========================================================
+   0) FONTS (Google Fonts)
+   - Landing: Press Start 2P
+   - App: JetBrains Mono
+   ========================================================= */
+@import url("https://fonts.googleapis.com/css2?family=Press+Start+2P&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap");
+
+/* =========================================================
+   1) THEME TOKENS
+   ========================================================= */
+:root {
+  /* Page */
+  --bg: #ffffff;
+  --card: rgba(0, 0, 0, 0.05);
+  --text: #152a24;
+  --sub: #62736d;
+
+  /* Brand / Accent */
+  --accent: #2f6f5b;
+  --brand: var(--accent);
+
+  /* UI borders */
+  --border: rgba(0, 0, 0, 0.10);
+  --soft: rgba(0, 0, 0, 0.05);
+
+  /* Fonts */
+  --font-body: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-landing: "Press Start 2P", var(--font-body);
+
+  /* Mandalart Grid Tokens (LIGHT) */
+  --mg-border: rgba(0, 0, 0, 0.22);
+  --mg-border-strong: rgba(0, 0, 0, 0.38);
+
+  --mg-center: #1E3A30;
+  --mg-center-text: #ffffff;
+
+  --mg-empty: rgba(0, 0, 0, 0.03);
+  --mg-empty2: rgba(0, 0, 0, 0.06);
+
+  --mg-text: rgba(0, 0, 0, 0.78);
+  --mg-text-strong: rgba(0, 0, 0, 0.92);
+}
+
+[data-theme="dark"] {
+  --bg: #060b09;
+  --card: rgba(255, 255, 255, 0.06);
+
+  --text: #e8fff5;
+  --sub: #a8d9c9;
+
+  --accent: #7ff0c8;
+  --brand: var(--accent);
+
+  --border: rgba(255, 255, 255, 0.14);
+  --soft: rgba(255, 255, 255, 0.06);
+
+  /* Mandalart Grid Tokens (DARK) */
+  --mg-border: rgba(255, 255, 255, 0.22);
+  --mg-border-strong: rgba(255, 255, 255, 0.34);
+
+  /* 중앙 목표칸이 너무 어둡게 죽지 않도록 */
+  --mg-center: rgba(255, 255, 255, 0.08);
+  --mg-center-text: rgba(255, 255, 255, 0.92);
+
+  --mg-empty: rgba(255, 255, 255, 0.04);
+  --mg-empty2: rgba(255, 255, 255, 0.07);
+
+  --mg-text: rgba(255, 255, 255, 0.78);
+  --mg-text-strong: rgba(255, 255, 255, 0.92);
+}
+
+/* =========================================================
+   2) BASE
+   ========================================================= */
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+a { color: inherit; text-decoration: none; }
+button { font-family: inherit; }
+
+/* =========================================================
+   3) NAVBAR
+   ========================================================= */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.nav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.nav-link {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+  opacity: 0.9;
+}
+
+.nav-link:hover { opacity: 1; }
+
+.nav-link.active {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* theme toggle pill */
+.nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  cursor: pointer;
+}
+
+.sun { display: inline-block; animation: spin 2.8s linear infinite; }
+.moon { display: inline-block; animation: blink 1.7s ease-in-out infinite; }
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+@media (max-width: 780px) {
+  .nav-inner { padding: 14px 16px; }
+  .nav-right { gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+}
+
+/* =========================================================
+   4) LANDING
+   ✅ 타자기/커서 관련 CSS는 여기서만 관리 (중복 금지)
+   핵심 목표:
+   - 2줄 고정 (줄 내부 자동 줄바꿈 금지)
+   - 커서는 "현재 타이핑 중인 줄" 끝에만 1개
+   - 커서가 아래 줄(3번째 줄)로 떨어지는 현상 차단
+   ========================================================= */
+.landing {
+  min-height: calc(100vh - 70px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+}
+
+.landing-center {
+  text-align: center;
+  max-width: 900px;
+  padding: 0 10px;
+}
+
+/* Landing 타이틀 */
+.landing-title {
+  font-family: var(--font-landing);
+  font-size: clamp(24px, 4.6vw, 56px);
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  margin: 0 0 18px;
+}
+
+/* 타자기 컨테이너 */
+.tw {
+  display: inline-block;
+  text-align: center;
+}
+
+/* 각 줄은 block + nowrap으로 고정 (원하는 줄바꿈은 JSX에서만) */
+.tw-line {
+  display: block;
+  white-space: nowrap;
+}
+
+/*
+  ✅ 커서
+  - "줄 끝에 붙어 있는 문자"처럼 동작하게 해야 줄바꿈을 유발하지 않음
+  - absolute로 빼버리면(너가 해둔 방식) 부모/기준이 어긋나면 커서가 밑으로 튀기도 함
+  - 그래서 가장 안전한 방식: inline-block + baseline 정렬
+*/
+.cursor {
+  display: inline-block;
+  width: 0.75ch;
+  height: 0.95em;
+  background: currentColor;
+  margin-left: 6px;
+  vertical-align: baseline;
+  transform: translateY(0.08em);
+  animation: blinkCursor 1.2s steps(1) infinite;
+}
+
+@keyframes blinkCursor {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+.landing-quote {
+  margin: 0 0 10px;
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--sub);
+}
+
+.landing-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sub);
+  opacity: 0.9;
+}
+
+@media (max-width: 600px) {
+  .landing-title { font-size: clamp(22px, 7vw, 38px); }
+}
+
+/* =========================================================
+   5) SHARED PAGES
+   ========================================================= */
+.page {
+  min-height: calc(100vh - 70px);
+  padding: 36px 24px;
+  display: flex;
+  justify-content: center;
+}
+
+.panel {
+  width: 100%;
+  max-width: 720px;
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.panel-title {
+  margin: 0 0 10px;
+  letter-spacing: -0.02em;
+}
+
+.muted {
+  margin: 0;
+  color: var(--sub);
+}
+
+/* =========================================================
+   6) FORMS / BUTTONS
+   ========================================================= */
+.form { display: grid; gap: 14px; }
+
+.label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.input {
+  padding: 12px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--text);
+  outline: none;
+}
+
+.input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.textarea {
+  width: 100%;
+  padding: 12px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--text);
+  outline: none;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.textarea:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.error {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #ff4d4d 35%, var(--border));
+  background: color-mix(in srgb, #ff4d4d 10%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  color: var(--text);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.btn.primary {
+  border: none;
+  background: var(--accent);
+  color: #00110b;
+}
+
+[data-theme="dark"] .btn.primary {
+  color: #042017;
+}
+
+.btn.danger {
+  border: 1px solid color-mix(in srgb, #ff4d4d 35%, var(--border));
+  background: color-mix(in srgb, #ff4d4d 10%, transparent);
+}
+
+/* =========================================================
+   7. TODO PAGE (v4) - 2 Columns + No dropdown + One-line row
+   목표
+   1) 한 줄 정렬: [check] [text] [actions]
+   2) 체크 더 작게 + 액션 버튼 통일
+   3) 2컬럼, 모바일에서는 1컬럼
+   ========================================================= */
+
+.todo-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+/* 2컬럼 보드 */
+.todo-board.todo-board-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .todo-board.todo-board-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Column */
+.todo-col {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  border-radius: 14px;
+  overflow: hidden;
+  min-height: 260px;
+}
+
+.todo-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.todo-col-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.todo-col-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.todo-col-body {
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+}
+
+.todo-empty {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--border);
+  color: var(--sub);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  text-align: center;
+  font-size: 13px;
+}
+
+/* Item */
+.todo-item {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.todo-item.done {
+  opacity: 0.86;
+}
+
+/* ✅ 핵심: 한 줄 */
+.todo-rowline {
+  display: grid;
+  grid-template-columns: 28px 1fr auto; /* check / text / actions */
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Check */
+.todo-check {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  cursor: pointer;
+
+  display: grid;
+  place-items: center;
+
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--text);
+}
+
+.todo-check.checked {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Text */
+.todo-text {
+  font-size: 14px;
+  font-weight: 800;
+  min-width: 0;
+
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.todo-item.done .todo-text {
+  text-decoration: line-through;
+  color: var(--sub);
+}
+
+/* Actions */
+.todo-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.todo-action-btn{
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.todo-action-btn:hover { opacity: 0.95; }
+
+.todo-action-btn.danger{
+  border: 1px solid color-mix(in srgb, #ff4d4d 25%, var(--border));
+  background: color-mix(in srgb, #ff4d4d 10%, transparent);
+}
+
+/* Edit UI */
+.todo-edit-row {
+  display: grid;
+  gap: 8px;
+}
+
+.todo-edit-input {
+  width: 100%;
+}
+
+.todo-edit-actions {
+  display: inline-flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.todo-mini-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  cursor: pointer;
+  font-weight: 850;
+  font-size: 12px;
+}
+
+.todo-mini-btn.ghost {
+  background: transparent;
+}
+
+
+/* =========================================================
+   8) MANDALART PAGE (CLEAN)
+   ========================================================= */
+.mandalart-layout {
+  width: 100%;
+  max-width: 1200px;
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .mandalart-layout { grid-template-columns: 1fr; }
+}
+
+.mandalart-side {
+  height: fit-content;
+  display: grid;
+  gap: 12px;
+}
+
+.mandalart-side .btn.primary {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mandalart-list {
+  display: grid;
+  gap: 10px;
+  max-height: 520px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.mandalart-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  border-radius: 14px;
+  padding: 12px;
+  cursor: pointer;
+}
+
+.mandalart-item.active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.mandalart-item-title {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.mandalart-item-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.mandalart-main {
+  display: grid;
+  gap: 14px;
+}
+
+.mandalart-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 700px) {
+  .mandalart-head { grid-template-columns: 1fr; }
+}
+
+.mandalart-head-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.mandalart-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mandalart-title {
+  margin: 6px 0 0;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.mandalart-gridwrap {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  overflow: auto;
+}
+
+.mandalart-editor {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mandalart-accordion {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+}
+
+.mandalart-acc-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.mandalart-acc-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+}
+
+.mandalart-cat-input {
+  width: 220px;
+}
+
+.mandalart-acc-body {
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+}
+
+@media (max-width: 980px) {
+  .mandalart-acc-body { grid-template-columns: 1fr; }
+}
+
+.mandalart-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* =========================================================
+   9) MANDALART TEXT OVERFLOW FIX (1번/2번 해결용)
+   ✅ 목표:
+   - (2) 하위 텍스트가 칸 밖으로 "삐져나감" 방지 + 줄바꿈
+   - (1) 긴 제목(센터 포함)도 최대한 보이게 (줄바꿈/축소)
+   ⚠️ 주의:
+   - 만약 텍스트가 JS에서 이미 잘려서 들어오면 CSS로 복구 불가
+   ========================================================= */
+
+/* (1) 셀 자체는 넘치면 안 보이게 + 패딩/정렬 안정 */
+.mg-cell,
+.mandalart-cell,
+.grid-cell,
+.mandalart-gridwrap *[data-cell],
+.mandalart-gridwrap td,
+.mandalart-gridwrap .cell {
+  overflow: hidden;
+}
+
+/* (2) 텍스트는 줄바꿈 허용 + 어디서든 끊어지게 (긴 영어/숫자 대응) */
+.mg-text,
+.mandalart-cell-text,
+.cell-text,
+.grid-cell-text,
+.mandalart-gridwrap .cell-text,
+.mandalart-gridwrap .mg-text,
+.mandalart-gridwrap td,
+.mandalart-gridwrap .cell {
+  white-space: normal;        /* ✅ 줄바꿈 허용 */
+  overflow-wrap: anywhere;    /* ✅ 긴 단어도 칸 안에서 끊김 */
+  word-break: break-word;     /* ✅ 안전망 */
+  line-height: 1.2;
+}
+
+/* (3) 중앙 목표(최종목표) 칸 텍스트는 길면 "조금 더 작게" */
+.mg-center .mg-text,
+.center-cell .cell-text,
+.mg-final-goal,
+.mandalart-gridwrap .center .cell-text,
+.mandalart-gridwrap .mg-center .mg-text {
+  font-size: clamp(10px, 1.2vw, 14px);
+  line-height: 1.15;
+}
+
+/* mandalart header: 버튼이 왼쪽 높이에 영향받지 않게 위로 고정 */
+.mandalart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;   /* ✅ 이게 핵심: 가운데 정렬 금지 */
+  gap: 16px;
+}
+
+.mandalart-head-actions {
+  align-self: flex-start;    /* ✅ 버튼 영역도 위로 고정 */
+  margin-top: 0;
+}
+
+/* saved 영역은 항상 자리 유지 */
+.save-indicator {
+  margin-top: 8px;
+  min-height: 18px;
+  line-height: 18px;
+  font-size: 14px;
+  opacity: 0.75;
+}

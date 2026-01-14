@@ -1,0 +1,22 @@
+/* ===== Global spacing tweaks ===== */
+/* mandart-app/src/styles/spacing.css */
+/* 제목/서브텍스트 아래 간격 */
+.page-head {
+  margin-bottom: 18px;
+}
+
+/* 투두 입력폼이 위 문구에 붙는 느낌 방지 */
+.todo-form {
+  margin-top: 12px;
+}
+
+/* 만다라트 최종목표 입력칸이 문구에 붙는 느낌 방지 */
+.mandalart-titlewrap .input {
+  margin-top: 12px;
+}
+
+/* 만다라트 상단 헤더(최종목표/버튼) 아래 간격 */
+.mandalart-head {
+  margin-bottom: 14px;
+}
+
