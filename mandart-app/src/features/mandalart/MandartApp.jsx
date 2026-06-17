@@ -33,7 +33,7 @@ export default function MandartApp() {
   const [expandedCategory, setExpandedCategory] = useState(null);
 
   // UX
-  const [loading, setLoading] = useState(false); // 수동 동작(불러오기/저장/삭제)
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   // autosave UX
@@ -42,7 +42,10 @@ export default function MandartApp() {
 
   // saved indicator 상태
   const [dirty, setDirty] = useState(false);
-  const [lastSavedAt, setLastSavedAt] = useState(null); // Date.now() (ms)
+  const [lastSavedAt, setLastSavedAt] = useState(null);
+
+  // ✅ [추가] PDF로 뽑을 “만다라트 그리드 영역” ref
+  const gridRef = useRef(null);
 
   // --------------------------
   // 1) 서버에서 목록 불러오기
@@ -54,7 +57,6 @@ export default function MandartApp() {
       const data = await getMandalarts(); // { who, items, count }
       const items = Array.isArray(data.items) ? data.items : [];
 
-      // rec: { id, data, created_at(sec), updated_at(sec) }
       const plans = items.map((rec) => ({
         ...(rec.data || {}),
         id: rec.id,
@@ -87,19 +89,13 @@ export default function MandartApp() {
   // --------------------------
   const persistMandart = async (plan) => {
     const isTemp = String(plan.id).startsWith("temp-");
-
-    // 백엔드가 "data 통째" 저장하는 구조니까 plan을 그대로 data로 보냄
-    // 단, id는 서버에서 따로 관리하므로 data에 id를 넣어도 크게 문제는 없지만
-    // 혼동 방지용으로 제거한 복사본을 보냄.
     const { id, ...dataToSave } = plan;
 
     if (isTemp) {
-      // POST /mandalarts -> { id }
       const created = await createMandalart(dataToSave);
       return { ...plan, id: created.id };
     }
 
-    // PUT /mandalarts/{id} -> { ok, updated_id }
     await updateMandalart(plan.id, dataToSave);
     return plan;
   };
@@ -124,10 +120,7 @@ export default function MandartApp() {
     if (!isEditing) return;
     if (!currentMandart) return;
 
-    // 제목 없으면 자동저장 X
     if (!currentMandart.title?.trim()) return;
-
-    // 변경 없으면 저장 안함
     if (!dirty) return;
 
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
@@ -139,7 +132,6 @@ export default function MandartApp() {
 
         const saved = await persistMandart(currentMandart);
 
-        // 리스트 반영 (temp -> real id 포함)
         setMandarts((prev) => {
           const removedOld = prev.filter((m) => m.id !== currentMandart.id);
           const exists = removedOld.some((m) => m.id === saved.id);
@@ -230,7 +222,6 @@ export default function MandartApp() {
     try {
       const saved = await persistMandart(currentMandart);
 
-      // 리스트 반영 (temp -> real id 포함)
       setMandarts((prev) => {
         const removedOld = prev.filter((m) => m.id !== currentMandart.id);
         const exists = removedOld.some((m) => m.id === saved.id);
@@ -244,7 +235,6 @@ export default function MandartApp() {
       setIsEditing(false);
       setExpandedCategory(null);
 
-      // 서버와 동기화 (최신 목록)
       await fetchMandalarts();
     } catch (e) {
       setError("Failed to save mandalart. (session expired?)");
@@ -289,8 +279,16 @@ export default function MandartApp() {
   // --------------------------
   const exportPDF = async () => {
     if (!currentMandart) return;
+
+    // ✅ [추가] ref 체크 (안 잡히면 경고)
+    if (!gridRef.current) {
+      alert("PDF로 저장할 만다라트 영역을 찾지 못했어요. (gridRef)");
+      return;
+    }
+
+    // ✅ [수정] exportMandalartPdf에 targetEl(3번째 인자)까지 넘김
     const mod = await import("./exportMandalartPdf.js");
-    await mod.exportMandalartPdf(currentMandart, user?.name || "Guest");
+    await mod.exportMandalartPdf(currentMandart, user?.name || "Guest", gridRef.current);
   };
 
   // --------------------------
@@ -338,7 +336,6 @@ export default function MandartApp() {
                       setCurrentMandart(m);
                       setIsEditing(false);
                       setExpandedCategory(null);
-
                       setDirty(false);
                       setLastSavedAt(Date.now());
                     }}
@@ -410,7 +407,8 @@ export default function MandartApp() {
               </div>
 
               {/* 9×9 보드 */}
-              <div className="mandalart-gridwrap">
+              {/* ✅ [수정] 여기 ref 달림. “만다라트 그리드만” PDF로 저장됨 */}
+              <div className="mandalart-gridwrap" ref={gridRef}>
                 <MandalartGrid plan={currentMandart} />
               </div>
 

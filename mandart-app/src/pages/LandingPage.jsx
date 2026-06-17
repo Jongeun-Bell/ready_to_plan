@@ -120,7 +120,7 @@ export default function LandingPage() {
         <p className="landing-quote">
           Big goals are built by small habits—repeat them daily.
         </p>
-        <p className="landing-sub">Keep it simple. Keep it moving.</p>
+        <p className="landing-sub">Start small. Stay consistent.</p>
       </div>
     </main>
   );

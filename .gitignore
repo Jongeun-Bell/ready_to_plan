@@ -6,6 +6,10 @@ __pycache__/
 
 # Env
 backend/.env
+mandart-app/.env
+
+.env
+*.env
 
 # Node
 mandart-app/node_modules/

@@ -1,5 +1,6 @@
 // src/context/AuthContext.jsx
 import React, { createContext, useContext, useMemo, useState } from "react";
+import { request } from "../api/_client"; // ✅ 공용 클라이언트로 통일
 
 const AuthContext = createContext(null);
 
@@ -14,42 +15,35 @@ function readJson(key) {
     return null;
   }
 }
+
 function readToken() {
   return localStorage.getItem(LS_TOKEN) || "";
-}
-
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
-
-async function api(path, { method = "GET", body, token } = {}) {
-  const headers = {};
-  if (body) headers["Content-Type"] = "application/json";
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.detail || data?.message || "Request failed");
-  return data;
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => readJson(LS_USER));
   const [token, setToken] = useState(() => readToken());
+
+  // ✅ 기존 로직 유지
   const isLoggedIn = !!user && !!token;
 
+  // -----------------------------
+  // 회원가입
+  // -----------------------------
   const signup = async ({ name, email, password }) => {
     const trimmedName = (name || "").trim();
     const trimmedEmail = (email || "").trim().toLowerCase();
 
+    // ✅ 네 signup의 if 절(검증) 유지하는 게 맞음
     if (!trimmedName) throw new Error("Enter your name.");
     if (!trimmedEmail) throw new Error("Enter your email address.");
-    if (!password || password.length < 8) throw new Error("Password must be at least 8 characters.");
+    if (!password) throw new Error("Enter your password.");
+    if (password.length < 8) throw new Error("Password must be at least 8 characters.");
 
-    await api("/auth/signup", {
+    // 필요하면 더 추가 가능 (예: 공백 금지, 너무 긴 패스워드 등)
+    // if (password.includes(" ")) throw new Error("Password cannot include spaces.");
+
+    await request("/auth/signup", {
       method: "POST",
       body: { name: trimmedName, email: trimmedEmail, password },
     });
@@ -57,6 +51,9 @@ export function AuthProvider({ children }) {
     return { email: trimmedEmail };
   };
 
+  // -----------------------------
+  // 이메일 인증 코드 확인
+  // -----------------------------
   const verifyEmailCode = async ({ email, code }) => {
     const trimmedEmail = (email || "").trim().toLowerCase();
     const trimmedCode = (code || "").trim();
@@ -64,12 +61,12 @@ export function AuthProvider({ children }) {
     if (!trimmedEmail) throw new Error("Enter your email address.");
     if (!/^\d{6}$/.test(trimmedCode)) throw new Error("Enter a 6-digit code.");
 
-    const data = await api("/auth/verify-code", {
+    const data = await request("/auth/verify-code", {
       method: "POST",
       body: { email: trimmedEmail, code: trimmedCode },
     });
 
-    // ✅ 백엔드 응답 필드명이 다를 수 있어서 안전하게 흡수
+    // ✅ 백엔드 응답 필드명이 다를 수 있어서 안전하게 흡수 (네 방식 유지)
     const nextUser = data.user;
     const nextToken = data.access_token || data.token || data.accessToken || "";
 
@@ -84,11 +81,14 @@ export function AuthProvider({ children }) {
     return nextUser;
   };
 
+  // -----------------------------
+  // 인증 코드 재전송
+  // -----------------------------
   const resendVerificationCode = async ({ email }) => {
     const trimmedEmail = (email || "").trim().toLowerCase();
     if (!trimmedEmail) throw new Error("Enter your email address.");
 
-    await api("/auth/resend-code", {
+    await request("/auth/resend-code", {
       method: "POST",
       body: { email: trimmedEmail },
     });
@@ -96,12 +96,15 @@ export function AuthProvider({ children }) {
     return true;
   };
 
+  // -----------------------------
+  // 로그인
+  // -----------------------------
   const login = async ({ email, password }) => {
     const trimmedEmail = (email || "").trim().toLowerCase();
     if (!trimmedEmail) throw new Error("Enter your email address.");
     if (!password) throw new Error("Enter your password.");
 
-    const data = await api("/auth/login", {
+    const data = await request("/auth/login", {
       method: "POST",
       body: { email: trimmedEmail, password },
     });
@@ -120,6 +123,9 @@ export function AuthProvider({ children }) {
     return nextUser;
   };
 
+  // -----------------------------
+  // 로그아웃
+  // -----------------------------
   const logout = () => {
     localStorage.removeItem(LS_USER);
     localStorage.removeItem(LS_TOKEN);

@@ -14,6 +14,7 @@ from botocore.exceptions import ClientError
 from passlib.context import CryptContext
 
 from app.utils.jwt import create_access_token
+from app.utils.email_ses import send_verification_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -128,7 +129,8 @@ def signup(body: SignUpBody):
         raise HTTPException(500, "Failed to sign up.")
 
     # ✅ 지금은 메일 대신 콘솔에 출력 (나중에 SES/Gmail로 교체)
-    print(f"[VERIFY CODE] email={email} code={code} (expires 5m)")
+    # print(f"[VERIFY CODE] email={email} code={code} (expires 5m)")
+    send_verification_email(email, code)
 
     return {"ok": True, "message": "Signup successful. Please verify your email."}
 
@@ -188,7 +190,17 @@ def verify_code(body: VerifyBody):
     table().delete_item(Key={"pk": pk, "sk": "VERIFY"})
 
     prof = table().get_item(Key={"pk": pk, "sk": "PROFILE"}).get("Item")
-    return {"ok": True, "user": {"name": prof.get("name", "You"), "email": prof.get("email", email)}}
+    
+    # 인증 성공 시 토큰 발급
+    token = create_access_token(sub=email)
+
+    return {
+        "ok": True,
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {"name": prof.get("name", "You"), "email": prof.get("email", email)},
+    }
+
 
 @router.post("/login")
 def login(body: LoginBody):
