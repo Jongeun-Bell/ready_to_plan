@@ -26,10 +26,8 @@ app.include_router(mandalarts_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://readytoplan.cloud",
-        "http://www.readytoplan.cloud",
-        "https://readytoplan.cloud",
-        "https://www.readytoplan.cloud",
+        "https://readytoplan.xyz",
+        "https://www.readytoplan.xyz",
 
         # 개발용(local)
         "http://localhost:5173",

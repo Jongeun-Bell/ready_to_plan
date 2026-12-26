@@ -10,6 +10,7 @@ mandart-app/.env
 
 .env
 *.env
+.env.*
 
 # Node
 mandart-app/node_modules/
