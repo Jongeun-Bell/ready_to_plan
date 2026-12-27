@@ -7,9 +7,15 @@
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, EmailStr
-import os, time, random, hashlib
+
+import os
+import time
+import secrets
+import hashlib
+import hmac
 
 import boto3
+from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 from passlib.context import CryptContext
 
@@ -21,13 +27,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # ===== 설정 =====
 AWS_REGION = os.getenv("AWS_REGION", "ap-northeast-2")
 APP_TABLE_NAME = os.getenv("APP_TABLE_NAME", "")  # 테이블 만들면 여기에 넣기
+
 CODE_EXPIRE_SECONDS = 5 * 60  # ✅ 5분
 CODE_DIGITS = 6
 
-# 코드 해시용 서버 시크릿(아무 문자열이라도)
-VERIFY_SECRET = os.getenv("VERIFY_SECRET", "dev-secret-change-me")
+MAX_VERIFY_ATTEMPTS = 5
+RESEND_COOLDOWN_SECONDS = 60
 
-from passlib.context import CryptContext
+VERIFY_SECRET = os.environ["VERIFY_SECRET"]
 
 pwd_ctx = CryptContext(
     schemes=["pbkdf2_sha256"],
@@ -46,8 +53,11 @@ def code_hash(email: str, code: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 def gen_code() -> str:
-    # 6자리 숫자 (000000~999999 가능)
-    return f"{random.randint(0, 999999):06d}"
+    return f"{secrets.randbelow(10 ** CODE_DIGITS):0{CODE_DIGITS}d}"
+
+# def gen_code() -> str:
+#     # 6자리 숫자 (000000~999999 가능)
+#     return f"{random.randint(0, 999999):06d}"
 
 def table():
     if not APP_TABLE_NAME:
@@ -83,7 +93,7 @@ def signup(body: SignUpBody):
             status_code=400,
             detail="Password is too long (max 72 bytes)."
         )
-    
+
     pk = user_pk(email)
     ts = now_s()
 
@@ -114,22 +124,56 @@ def signup(body: SignUpBody):
         "code_hash": code_hash(email, code),
         "expires_at": ts + CODE_EXPIRE_SECONDS,
         "updated_at": ts,
+        "attempts": 0,
     }
 
     # 4) 저장 (조건부 Put: 중복 방지)
+
+    # 4) 저장 (DynamoDB Transaction)
+    serializer = TypeSerializer()
+    ddb = boto3.client("dynamodb", region_name=AWS_REGION)
+
     try:
-        # 프로필 put (중복 방지)
-        table().put_item(
-            Item=profile,
-            ConditionExpression="attribute_not_exists(pk)"
+        ddb.transact_write_items(
+            TransactItems=[
+                {
+                    "Put": {
+                        "TableName": APP_TABLE_NAME,
+                        "Item": {
+                            k: serializer.serialize(v)
+                            for k, v in profile.items()
+                        },
+                        "ConditionExpression": (
+                            "attribute_not_exists(pk)"
+                        ),
+                    }
+                },
+                {
+                    "Put": {
+                        "TableName": APP_TABLE_NAME,
+                        "Item": {
+                            k: serializer.serialize(v)
+                            for k, v in verify.items()
+                        },
+                    }
+                },
+            ]
         )
-        # verify는 그냥 put (재가입은 막혀 있으니 안전)
-        table().put_item(Item=verify)
     except ClientError as e:
+        if e.response["Error"]["Code"] == "TransactionCanceledException":
+            reasons = e.response.get("CancellationReasons", [])
+
+            if any(
+                r.get("Code") == "ConditionalCheckFailed"
+                for r in reasons
+            ):
+                raise HTTPException(
+                    409,
+                    "An account with this email already exists."
+                )
+
         raise HTTPException(500, "Failed to sign up.")
 
-    # ✅ 지금은 메일 대신 콘솔에 출력 (나중에 SES/Gmail로 교체)
-    # print(f"[VERIFY CODE] email={email} code={code} (expires 5m)")
     send_verification_email(email, code)
 
     return {"ok": True, "message": "Signup successful. Please verify your email."}
@@ -140,25 +184,54 @@ def resend_code(body: ResendBody):
     pk = user_pk(email)
     ts = now_s()
 
-    prof = table().get_item(Key={"pk": pk, "sk": "PROFILE"}).get("Item")
+    db = table()
+
+    prof = db.get_item(
+        Key={"pk": pk, "sk": "PROFILE"},
+        ConsistentRead=True
+    ).get("Item")
+
     if not prof:
         raise HTTPException(404, "User not found.")
+
     if prof.get("is_verified") is True:
         raise HTTPException(400, "Email already verified.")
 
     code = gen_code()
+
     verify = {
         "pk": pk,
         "sk": "VERIFY",
         "code_hash": code_hash(email, code),
         "expires_at": ts + CODE_EXPIRE_SECONDS,
         "updated_at": ts,
+        "attempts": 0,
     }
 
-    table().put_item(Item=verify)  # ✅ 덮어쓰기(재전송)
+    try:
+        db.put_item(
+            Item=verify,
+            ConditionExpression=(
+                "attribute_not_exists(pk) OR updated_at <= :cutoff"
+            ),
+            ExpressionAttributeValues={
+                ":cutoff": ts - RESEND_COOLDOWN_SECONDS
+            },
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise HTTPException(
+                429,
+                "Please wait 60 seconds before requesting another code."
+            )
+        raise
 
-    print(f"[VERIFY CODE] email={email} code={code} (resend, expires 5m)")
-    return {"ok": True, "message": "Verification code resent."}
+    send_verification_email(email, code)
+
+    return {
+        "ok": True,
+        "message": "Verification code resent."
+    }
 
 @router.post("/verify-code")
 def verify_code(body: VerifyBody):
@@ -171,26 +244,127 @@ def verify_code(body: VerifyBody):
     pk = user_pk(email)
     ts = now_s()
 
-    v = table().get_item(Key={"pk": pk, "sk": "VERIFY"}).get("Item")
+    v = table().get_item(
+        Key={"pk": pk, "sk": "VERIFY"},
+        ConsistentRead=True
+        ).get("Item")
     if not v:
         raise HTTPException(400, "No verification code found. Please resend code.")
 
-    if int(v.get("expires_at", 0)) < ts:
+    # 인증번호 만료 여부 확인
+    if int(v.get("expires_at", 0)) <= ts:
         raise HTTPException(400, "Code expired. Please resend code.")
 
-    if v.get("code_hash") != code_hash(email, code):
+    # 인증번호 입력 횟수 제한
+    try:
+        table().update_item(
+            Key={"pk": pk, "sk": "VERIFY"},
+            UpdateExpression="ADD #attempts :one",
+            ConditionExpression=(
+                "attribute_exists(pk) "
+                "AND code_hash = :hash "
+                "AND updated_at = :updated "
+                "AND expires_at > :now "
+                "AND (attribute_not_exists(#attempts) "
+                "OR #attempts < :max)"
+            ),
+            ExpressionAttributeNames={
+                "#attempts": "attempts"
+            },
+            ExpressionAttributeValues={
+                ":one": 1,
+                ":max": MAX_VERIFY_ATTEMPTS,
+                ":hash": v["code_hash"],
+                ":updated": v["updated_at"],
+                ":now": ts
+            }
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise HTTPException(
+                429,
+                "Too many attempts or code expired. Please resend code."
+            )
+        raise
+
+    # 인증번호 일치 여부 확인
+    if not hmac.compare_digest(
+        v.get("code_hash", ""),
+        code_hash(email, code)
+    ):
         raise HTTPException(400, "Incorrect code.")
 
-    # ✅ 인증 처리: PROFILE 업데이트 + VERIFY 삭제
-    table().update_item(
-        Key={"pk": pk, "sk": "PROFILE"},
-        UpdateExpression="SET is_verified=:t, updated_at=:u",
-        ExpressionAttributeValues={":t": True, ":u": ts},
-    )
-    table().delete_item(Key={"pk": pk, "sk": "VERIFY"})
 
-    prof = table().get_item(Key={"pk": pk, "sk": "PROFILE"}).get("Item")
-    
+    # 인증 처리: DynamoDB Transaction
+    ddb = boto3.client("dynamodb", region_name=AWS_REGION)
+    verified_at = now_s()
+
+    try:
+        ddb.transact_write_items(
+            TransactItems=[
+                {
+                    "Update": {
+                        "TableName": APP_TABLE_NAME,
+                        "Key": {
+                            "pk": {"S": pk},
+                            "sk": {"S": "PROFILE"},
+                        },
+                        "UpdateExpression": (
+                            "SET is_verified = :t, updated_at = :u"
+                        ),
+                        "ConditionExpression": (
+                            "attribute_exists(pk) AND is_verified = :f"
+                        ),
+                        "ExpressionAttributeValues": {
+                            ":t": {"BOOL": True},
+                            ":f": {"BOOL": False},
+                            ":u": {"N": str(verified_at)},
+                        },
+                    }
+                },
+                {
+                    "Delete": {
+                        "TableName": APP_TABLE_NAME,
+                        "Key": {
+                            "pk": {"S": pk},
+                            "sk": {"S": "VERIFY"},
+                        },
+                        "ConditionExpression": (
+                            "code_hash = :hash "
+                            "AND updated_at = :updated "
+                            "AND expires_at > :now"
+                        ),
+                        "ExpressionAttributeValues": {
+                            ":hash": {"S": v["code_hash"]},
+                            ":updated": {
+                                "N": str(v["updated_at"])
+                            },
+                            ":now": {"N": str(verified_at)},
+                        },
+                    }
+                },
+            ]
+        )
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "TransactionCanceledException":
+            reasons = e.response.get("CancellationReasons", [])
+
+            if any(
+                r.get("Code") == "ConditionalCheckFailed"
+                for r in reasons
+            ):
+                raise HTTPException(
+                    409,
+                    "Verification state changed. Please try again."
+                )
+        raise
+
+    prof = table().get_item(
+        Key={"pk": pk, "sk": "PROFILE"},
+        ConsistentRead=True
+    ).get("Item")
+
+
     # 인증 성공 시 토큰 발급
     token = create_access_token(sub=email)
 
