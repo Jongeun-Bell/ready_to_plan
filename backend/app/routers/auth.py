@@ -4,7 +4,7 @@
 # 비밀번호 해시 처리(pbkdf2_sha256)
 # 로그인 성공 시 JWT 발급(추가할 부분)
 
-
+from app.utils.access import require_allowed_email
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, EmailStr
 
@@ -84,7 +84,7 @@ class LoginBody(BaseModel):
 
 @router.post("/signup")
 def signup(body: SignUpBody):
-    email = body.email.lower().strip()
+    email = require_allowed_email(body.email)
     name = body.name.strip()
 
     # ✅ 여기: 비밀번호 길이 검사 (해시 전에!)
@@ -180,7 +180,7 @@ def signup(body: SignUpBody):
 
 @router.post("/resend-code")
 def resend_code(body: ResendBody):
-    email = body.email.lower().strip()
+    email = require_allowed_email(body.email)
     pk = user_pk(email)
     ts = now_s()
 
@@ -235,7 +235,7 @@ def resend_code(body: ResendBody):
 
 @router.post("/verify-code")
 def verify_code(body: VerifyBody):
-    email = body.email.lower().strip()
+    email = require_allowed_email(body.email)
     code = (body.code or "").strip()
 
     if not code.isdigit() or len(code) != 6:
@@ -378,7 +378,7 @@ def verify_code(body: VerifyBody):
 
 @router.post("/login")
 def login(body: LoginBody):
-    email = body.email.lower().strip()
+    email = require_allowed_email(body.email)
     pk = user_pk(email)
 
     prof = table().get_item(Key={"pk": pk, "sk": "PROFILE"}).get("Item")
